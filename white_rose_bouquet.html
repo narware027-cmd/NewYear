@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>White Rose Bouquet</title>
+<style>
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#fff; font-family:Arial,sans-serif; }
+  #scene { display:block; width:100%; height:100%; }
+  .hint {
+    position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+    padding:11px 17px; border-radius:22px; color:#51433c;
+    background:rgba(255,255,255,.88); box-shadow:0 4px 18px #00000012;
+    font-size:14px; text-align:center; pointer-events:none;
+  }
+  .hint strong { color:#9c7770; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="hint">Click the <strong>white rose bouquet</strong> to open your link</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const LINK_TO_OPEN = 'https://mydigitalbouquet.com/b/vchozcp77n'; // Replace this with your attached link
+const canvas = document.querySelector('#scene');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#ffffff');
+scene.fog = new THREE.Fog('#ffffff', 11, 22);
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth/innerHeight, .1, 100);
+camera.position.set(0, 4.1, 10.8);
+camera.lookAt(0, 2.5, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xaaa6a0, 2.0));
+const key = new THREE.DirectionalLight(0xffffff, 3.0);
+key.position.set(-4, 9, 6); key.castShadow = true; key.shadow.mapSize.set(2048,2048);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xfff4e8, 1.3); fill.position.set(5,4,-4); scene.add(fill);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200,200), new THREE.MeshStandardMaterial({color:'#ffffff', roughness:1}));
+floor.rotation.x = -Math.PI/2; floor.position.y = -.02; floor.receiveShadow = true; scene.add(floor);
+
+// Soft oval shadow
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.45,64), new THREE.MeshBasicMaterial({color:0x000000, transparent:true, opacity:.07}));
+shadow.rotation.x=-Math.PI/2; shadow.scale.set(1.2,.42,1); shadow.position.set(0,.005,0); scene.add(shadow);
+
+const bouquet = new THREE.Group(); scene.add(bouquet);
+const greenMat = new THREE.MeshStandardMaterial({color:'#567a38', roughness:.9, side:THREE.DoubleSide});
+const stemMat = new THREE.MeshStandardMaterial({color:'#47723b', roughness:.9});
+const whitePetal = new THREE.MeshStandardMaterial({color:'#fffdf8', roughness:.66, side:THREE.DoubleSide});
+const innerPetal = new THREE.MeshStandardMaterial({color:'#f5f0e8', roughness:.7, side:THREE.DoubleSide});
+const palePetal = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:.62, side:THREE.DoubleSide});
+
+// Curved, softly cupped petal geometry, opening outward from its base
+function makePetalGeometry(length, width, curl=0.18) {
+  const g = new THREE.BufferGeometry(), verts=[], uvs=[], idx=[];
+  const rows=9, cols=8;
+  for(let i=0;i<=rows;i++){
+    const t=i/rows;
+    for(let j=0;j<=cols;j++){
+      const s=j/cols*2-1;
+      const w=width*Math.pow(Math.sin(Math.PI*t*.82),.65)*(0.72+0.28*(1-Math.abs(s)));
+      verts.push(s*w/2, t*length, curl*t*t + .11*s*s*t);
+      uvs.push(j/cols,t);
+    }
+  }
+  for(let i=0;i<rows;i++) for(let j=0;j<cols;j++){
+    const a=i*(cols+1)+j,b=a+cols+1;
+    idx.push(a,b,a+1,b,b+1,a+1);
+  }
+  g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const petalGeo = makePetalGeometry(.52,.43,.18);
+const smallGeo = makePetalGeometry(.37,.32,.12);
+
+function makeRose(x,y,z,scale,seed) {
+  const rose=new THREE.Group(); rose.position.set(x,y,z); rose.scale.setScalar(scale);
+  // green sepals beneath the bloom
+  for(let k=0;k<5;k++){
+    const sepal=new THREE.Mesh(new THREE.ConeGeometry(.095,.34,5),greenMat);
+    sepal.position.y=-.12; sepal.rotation.z=Math.PI*.82; sepal.rotation.y=k*Math.PI*2/5;
+    rose.add(sepal);
+  }
+  // layered petals arranged as a full, round rose head
+  const rings=[
+    {n:7,r:.045,y:.13,s:.62,geo:smallGeo,mat:innerPetal,tilt:.55},
+    {n:9,r:.15,y:.055,s:.78,geo:smallGeo,mat:whitePetal,tilt:.78},
+    {n:12,r:.245,y:-.005,s:.91,geo:petalGeo,mat:palePetal,tilt:1.02},
+    {n:15,r:.31,y:-.075,s:.96,geo:petalGeo,mat:whitePetal,tilt:1.22}
+  ];
+  rings.forEach((ring,ri)=>{
+    for(let i=0;i<ring.n;i++){
+      const a=i/ring.n*Math.PI*2 + ri*.31 + seed*.17;
+      const p=new THREE.Mesh(ring.geo, (i%4===0 && ri>1)?innerPetal:ring.mat);
+      p.position.set(Math.cos(a)*ring.r,ring.y,Math.sin(a)*ring.r);
+      p.rotation.y=-a+Math.PI/2;
+      p.rotation.x=ring.tilt + (Math.sin(i*4+seed)*.08);
+      p.rotation.z=Math.sin(a*2+seed)*.12;
+      p.scale.set(ring.s*(.9+.13*Math.sin(i*7+seed)),ring.s,ring.s);
+      p.castShadow=true; rose.add(p);
+    }
+  });
+  // tight central spiral
+  for(let i=0;i<5;i++){
+    const a=i*2.4+seed;
+    const p=new THREE.Mesh(smallGeo,innerPetal);
+    p.position.set(Math.cos(a)*.045,.22+i*.018,Math.sin(a)*.045);
+    p.rotation.set(.9,a,Math.sin(a)*.2); p.scale.setScalar(.34+i*.025); rose.add(p);
+  }
+  return rose;
+}
+
+function addStem(x,z,top,lean=0){
+  const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(x*.3,.45,z*.3),new THREE.Vector3(x*.7,top*.58,z*.7),new THREE.Vector3(x,top,z));
+  const stem=new THREE.Mesh(new THREE.TubeGeometry(curve,12,.025,7,false),stemMat); stem.castShadow=true; bouquet.add(stem);
+  // a few pointed leaves along each stem
+  for(let j=0;j<2;j++){
+    const leaf=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),greenMat);
+    leaf.scale.set(.19,.055,.085); leaf.position.set(x*(.36+j*.2),top*(.38+j*.14),z*(.36+j*.2));
+    leaf.rotation.y=(j%2?1:-1)*.8; leaf.rotation.z=(j%2?-.35:.35); bouquet.add(leaf);
+  }
+}
+
+// Rounded, dense dome of roses, similar to the reference bouquet
+const roses=[];
+let idx=0;
+for(let row=0;row<5;row++){
+  const count=[5,7,8,7,5][row];
+  const yy=[3.15,3.62,4.06,4.48,4.82][row];
+  const rx=[1.02,1.36,1.49,1.34,.88][row];
+  for(let j=0;j<count;j++){
+    const a=(j/count)*Math.PI*2 + row*.23;
+    const x=Math.cos(a)*rx;
+    const z=Math.sin(a)*rx*.62;
+    const y=yy + .05*Math.sin(j*2.1+row);
+    addStem(x*.52,z*.52,y-.15);
+    const r=makeRose(x,y,z,.72 + .07*Math.sin(idx*2.3),idx);
+    roses.push(r); bouquet.add(r); idx++;
+  }
+}
+// fill center for a plush, spherical silhouette
+for(let j=0;j<8;j++){
+  const a=j*Math.PI*2/8;
+  const r=makeRose(Math.cos(a)*.55,3.85+Math.sin(j*2)*.18,Math.sin(a)*.36,.73,j+40);
+  roses.push(r); bouquet.add(r);
+}
+
+// Ceramic blue-and-white vase: tapered cylinder with decorative blue bands
+const ceramic = new THREE.MeshStandardMaterial({color:'#f5efdc', roughness:.3, metalness:.02});
+const blue = new THREE.MeshStandardMaterial({color:'#234f8a', roughness:.48});
+const vaseGeo = new THREE.CylinderGeometry(.66,.48,1.45,64,1,true);
+const vase = new THREE.Mesh(vaseGeo,ceramic); vase.position.y=.82; vase.castShadow=true; vase.receiveShadow=true; scene.add(vase);
+const bottom = new THREE.Mesh(new THREE.CylinderGeometry(.49,.49,.09,64),blue); bottom.position.y=.13; scene.add(bottom);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(.65,.045,12,64),blue); rim.rotation.x=Math.PI/2; rim.position.y=1.53; scene.add(rim);
+for(const y of [.42,1.16]){
+  const band=new THREE.Mesh(new THREE.CylinderGeometry(y===.42?.54:.63,y===.42?.55:.64,.09,64),blue);
+  band.position.y=y; scene.add(band);
+}
+// Repeated blue floral medallions around the front of vase
+for(let i=0;i<11;i++){
+  const a=(i/11)*Math.PI*2;
+  const x=Math.sin(a)*.575, z=Math.cos(a)*.575;
+  const flower=new THREE.Group(); flower.position.set(x,.82,z); flower.rotation.y=a;
+  const center=new THREE.Mesh(new THREE.CircleGeometry(.055,20),blue); center.position.z=.012; flower.add(center);
+  for(let k=0;k<6;k++){
+    const petal=new THREE.Mesh(new THREE.EllipseCurve(0,0,.03,.065,0,Math.PI*2).getPoints(16).length ? new THREE.CircleGeometry(.035,12):new THREE.CircleGeometry(.035,12),blue);
+    const ang=k*Math.PI/3; petal.position.set(Math.cos(ang)*.09,Math.sin(ang)*.09,.01); petal.scale.set(.75,1.45,1); flower.add(petal);
+  }
+  scene.add(flower);
+}
+// Vase opening visible behind the stems
+const mouth=new THREE.Mesh(new THREE.CircleGeometry(.60,64),new THREE.MeshStandardMaterial({color:'#283b36',roughness:1}));
+mouth.rotation.x=-Math.PI/2; mouth.position.y=1.535; scene.add(mouth);
+
+// Ground the vase visually; move bouquet to sit just above rim
+bouquet.position.y=-.05;
+bouquet.traverse(o=>{ if(o.isMesh) { o.castShadow=true; }});
+
+const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
+function openBouquetLink(event){
+  pointer.x=(event.clientX/innerWidth)*2-1;
+  pointer.y=-(event.clientY/innerHeight)*2+1;
+  raycaster.setFromCamera(pointer,camera);
+  const hits=raycaster.intersectObjects(roses,true);
+  if(hits.length) window.open(LINK_TO_OPEN,'_blank','noopener,noreferrer');
+}
+canvas.addEventListener('click',openBouquetLink);
+
+function animate(){
+  requestAnimationFrame(animate);
+  bouquet.rotation.y=Math.sin(performance.now()*.00025)*.035;
+  renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
